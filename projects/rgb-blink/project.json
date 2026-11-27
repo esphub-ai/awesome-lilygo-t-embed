@@ -1,0 +1,9 @@
+{
+  "id": "26441953-c9cb-458c-9d2a-31cc98806585",
+  "name": "T-Embed RGB Blink",
+  "description": "Blink the onboard APA102 on data GPIO42 and clock GPIO45.",
+  "boards": [
+    "lilygo/t-embed"
+  ],
+  "upstream": "https://github.com/Xinyuan-LilyGO/T-Embed/blob/17867865b2d157a3a40ebe88e6ad3f0ba113aafd/examples/led/led.ino"
+}
