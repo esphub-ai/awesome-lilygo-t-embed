@@ -5,5 +5,9 @@
   "boards": [
     "lilygo/t-embed-plus-v2"
   ],
-  "upstream": "https://github.com/Xinyuan-LilyGO/LilyGoLib/blob/9ebd8096a10a149374b90bf933460b3a6a5e940d/src/LilyGo_T_Embed_Plus_V2.cpp"
+  "upstream": "https://github.com/Xinyuan-LilyGO/LilyGoLib/blob/9ebd8096a10a149374b90bf933460b3a6a5e940d/src/LilyGo_T_Embed_Plus_V2.cpp",
+  "tags": [
+    "example"
+  ],
+  "author_id": "lilygo"
 }

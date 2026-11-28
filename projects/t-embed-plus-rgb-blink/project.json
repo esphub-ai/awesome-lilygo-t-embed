@@ -5,5 +5,9 @@
   "boards": [
     "lilygo/t-embed-plus"
   ],
-  "upstream": "https://github.com/Xinyuan-LilyGO/T-Embed-CC1101/blob/c36826e0f91311cb591c4545fccf91e254fc55dc/examples/ws2812_test/ws2812_test.ino"
+  "upstream": "https://github.com/Xinyuan-LilyGO/T-Embed-CC1101/blob/c36826e0f91311cb591c4545fccf91e254fc55dc/examples/ws2812_test/ws2812_test.ino",
+  "tags": [
+    "example"
+  ],
+  "author_id": "lilygo"
 }

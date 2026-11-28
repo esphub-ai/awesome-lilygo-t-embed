@@ -5,5 +5,9 @@
   "boards": [
     "lilygo/t-embed"
   ],
-  "upstream": "https://github.com/Xinyuan-LilyGO/T-Embed/blob/17867865b2d157a3a40ebe88e6ad3f0ba113aafd/examples/led/led.ino"
+  "upstream": "https://github.com/Xinyuan-LilyGO/T-Embed/blob/17867865b2d157a3a40ebe88e6ad3f0ba113aafd/examples/led/led.ino",
+  "tags": [
+    "example"
+  ],
+  "author_id": "lilygo"
 }
