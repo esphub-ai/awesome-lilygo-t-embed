@@ -1,9 +1,9 @@
-// Plan which LILYGO T-Embed projects to build, shard, and publish in GitHub Actions.
+// Plan which LILYGO T-Embed series projects and board targets to build, shard, and publish in GitHub Actions.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { repoRoot, validateRepo } from "./validate.mjs";
+import { repoRoot, supportedBoards, validateRepo } from "./validate.mjs";
 
 export const versionPattern =
   /^([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?|[0-9a-f]{7,40})$/;
@@ -16,21 +16,43 @@ function isSharedBuildInput(file) {
   return sharedBuildFiles.has(file) || sharedBuildPrefixes.some((prefix) => file.startsWith(prefix));
 }
 
-export function shardProjects(slugs) {
-  if (!slugs.length) return [];
-  const sorted = [...slugs].sort();
+function splitTarget(target) {
+  const idx = target.indexOf(":");
+  if (idx === -1) return { slug: target, board: "" };
+  return { slug: target.slice(0, idx), board: target.slice(idx + 1) };
+}
+
+export function shardTargets(targets) {
+  if (!targets.length) return [];
+  // Sort by (board, slug) for sccache locality across builds sharing an SoC/config.
+  const sorted = [...targets].sort((a, b) => {
+    const pa = splitTarget(a);
+    const pb = splitTarget(b);
+    return pa.board.localeCompare(pb.board) || pa.slug.localeCompare(pb.slug);
+  });
   const shards = [];
-  let remaining = sorted;
-  if (remaining.includes("factory-demo")) {
-    shards.push({ shard: shards.length + 1, projects: ["factory-demo"] });
-    remaining = remaining.filter((slug) => slug !== "factory-demo");
+  const remaining = [];
+  for (const target of sorted) {
+    if (splitTarget(target).slug === "factory-demo") {
+      shards.push({ shard: shards.length + 1, targets: [target] });
+    } else {
+      remaining.push(target);
+    }
   }
-  if (remaining.length > 5) {
-    const mid = Math.ceil(remaining.length / 2);
-    shards.push({ shard: shards.length + 1, projects: remaining.slice(0, mid) });
-    shards.push({ shard: shards.length + 1, projects: remaining.slice(mid) });
-  } else if (remaining.length > 0) {
-    shards.push({ shard: shards.length + 1, projects: remaining });
+  if (remaining.length > 0) {
+    const maxPerShard = remaining.length > 35 ? 8 : 5;
+    const shardCount = Math.ceil(remaining.length / maxPerShard);
+    const baseSize = Math.floor(remaining.length / shardCount);
+    const extra = remaining.length % shardCount;
+    let offset = 0;
+    for (let i = 0; i < shardCount; i++) {
+      const size = baseSize + (i < extra ? 1 : 0);
+      shards.push({
+        shard: shards.length + 1,
+        targets: remaining.slice(offset, offset + size),
+      });
+      offset += size;
+    }
   }
   return shards;
 }
@@ -65,20 +87,25 @@ export function planBuilds({
   refName = "main",
   sha = "",
   manualProject = "",
+  manualBoard = "",
   manualVersion = "",
   manualPublish = true,
   manualPromote = true,
 }) {
-  const known = new Set(allProjects);
+  const bySlug = new Map(allProjects.map((p) => [p.slug, p]));
   const version = resolveVersion({ refType, refName, sha, manualVersion });
   const isTag = refType === "tag" && typeof refName === "string" && refName.startsWith("v");
+  const boardFilter = manualBoard ? manualBoard.trim() : "";
+  if (boardFilter && !supportedBoards.has(boardFilter)) {
+    throw Error(`Unknown board ID: ${boardFilter}`);
+  }
 
   let buildSet;
   let metadataSet;
 
   if (manualProject) {
     const slug = manualProject.trim();
-    if (!known.has(slug)) throw Error(`Unknown project slug: ${slug}`);
+    if (!bySlug.has(slug)) throw Error(`Unknown project slug: ${slug}`);
     buildSet = new Set([slug]);
     metadataSet = new Set([slug]);
   } else if (
@@ -87,8 +114,8 @@ export function planBuilds({
     changedFiles === null ||
     changedFiles.some(isSharedBuildInput)
   ) {
-    buildSet = new Set(allProjects);
-    metadataSet = new Set(allProjects);
+    buildSet = new Set(bySlug.keys());
+    metadataSet = new Set(bySlug.keys());
   } else {
     buildSet = new Set();
     metadataSet = new Set();
@@ -96,7 +123,7 @@ export function planBuilds({
       if (!file.startsWith("projects/")) continue;
       const parts = file.split("/");
       const slug = parts[1];
-      if (!known.has(slug)) continue;
+      if (!bySlug.has(slug)) continue;
       const rest = parts.slice(2).join("/");
       metadataSet.add(slug);
       if (!metadataFilePattern.test(rest)) {
@@ -105,8 +132,26 @@ export function planBuilds({
     }
   }
 
-  const buildProjects = [...buildSet].sort();
-  const metadataProjects = [...metadataSet].sort();
+  const buildTargets = [];
+  const activeBuildSlugs = new Set();
+  for (const slug of [...buildSet].sort()) {
+    const project = bySlug.get(slug);
+    const boards = boardFilter
+      ? project.boards.filter((b) => b === boardFilter)
+      : [...project.boards].sort();
+    for (const board of boards) {
+      buildTargets.push(`${slug}:${board}`);
+      activeBuildSlugs.add(slug);
+    }
+  }
+  if (manualProject && boardFilter && buildTargets.length === 0) {
+    throw Error(`Project ${manualProject.trim()} does not declare support for board ${boardFilter}`);
+  }
+
+  const buildProjects = [...activeBuildSlugs].sort();
+  const metadataProjects = [...metadataSet]
+    .filter((slug) => !boardFilter || bySlug.get(slug).boards.includes(boardFilter))
+    .sort();
   const publish =
     eventName === "workflow_dispatch"
       ? Boolean(manualPublish)
@@ -117,8 +162,9 @@ export function planBuilds({
   return {
     version,
     buildProjects,
+    buildTargets,
     metadataProjects,
-    shards: shardProjects(buildProjects),
+    shards: shardTargets(buildTargets),
     publish,
     promote,
   };
@@ -150,19 +196,21 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const sha = process.env.GITHUB_SHA || "";
   const baseSha = process.env.BASE_SHA || "";
   const manualProject = process.env.INPUT_PROJECT || "";
+  const manualBoard = process.env.INPUT_BOARD || "";
   const manualVersion = process.env.INPUT_VERSION || "";
   const manualPublish = process.env.INPUT_PUBLISH !== "false";
   const manualPromote = process.env.INPUT_PROMOTE !== "false";
 
   const changedFiles = detectChangedFiles(eventName, baseSha, sha);
   const plan = planBuilds({
-    allProjects: projects.map((p) => p.slug),
+    allProjects: projects.map((p) => ({ slug: p.slug, boards: p.boards })),
     changedFiles,
     eventName,
     refType,
     refName,
     sha,
     manualProject,
+    manualBoard,
     manualVersion,
     manualPublish,
     manualPromote,
@@ -172,6 +220,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     sdk_tag: sdk.tag,
     version: plan.version,
     projects: JSON.stringify(plan.buildProjects),
+    targets: JSON.stringify(plan.buildTargets),
     metadata_projects: JSON.stringify(plan.metadataProjects),
     shards: JSON.stringify(plan.shards),
     publish: String(plan.publish),

@@ -1,7 +1,7 @@
 {
   "name": "awesome-lilygo-t-embed",
   "version": "1.0.0",
-  "description": "EspHub projects and firmware examples for LILYGO T-Embed",
+  "description": "EspHub projects and firmware examples for LILYGO T-Embed series",
   "type": "module",
   "private": true,
   "license": "MIT",

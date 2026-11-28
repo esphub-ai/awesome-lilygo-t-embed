@@ -37,8 +37,20 @@ BOARDS = {
         "soc": "esp32s3",
         "flash_mb": 16,
         "flash_bus": "quad",
-        "psram": "octal",
+        "psram": "octal"
     },
+    "lilygo/t-embed-plus": {
+        "soc": "esp32s3",
+        "flash_mb": 16,
+        "flash_bus": "quad",
+        "psram": "octal"
+    },
+    "lilygo/t-embed-plus-v2": {
+        "soc": "esp32s3",
+        "flash_mb": 16,
+        "flash_bus": "quad",
+        "psram": "octal"
+    }
 }
 
 ESP_IMAGE_HEADER_MAGIC = 0xE9
@@ -162,6 +174,10 @@ def list_all_projects() -> list[str]:
     )
 
 
+def load_manifest(slug: str) -> dict:
+    return json.loads((PROJECTS_DIR / slug / "project.json").read_text(encoding="utf-8"))
+
+
 def build_project(
     slug: str,
     board_id: str,
@@ -176,7 +192,7 @@ def build_project(
     if board is None:
         raise SystemExit(f"Unsupported board: {board_id}")
     project_dir = PROJECTS_DIR / slug
-    manifest = json.loads((project_dir / "project.json").read_text(encoding="utf-8"))
+    manifest = load_manifest(slug)
     if board_id not in manifest.get("boards", []):
         raise SystemExit(f"Project {slug!r} does not declare support for board {board_id!r}")
 
@@ -262,13 +278,48 @@ def build_project(
     return target_dir
 
 
+def resolve_targets(args: argparse.Namespace) -> list[tuple[str, str]]:
+    if args.targets:
+        targets: list[tuple[str, str]] = []
+        for raw in args.targets:
+            if ":" not in raw:
+                raise SystemExit(f"Invalid target {raw!r}; expected <project_slug>:<board_id>")
+            slug, board_id = raw.split(":", 1)
+            targets.append((slug, board_id))
+        return targets
+
+    if args.all:
+        slugs = list_all_projects()
+    elif args.project:
+        slugs = [args.project]
+    else:
+        slugs = args.projects
+
+    targets = []
+    for slug in slugs:
+        boards = load_manifest(slug).get("boards", [])
+        if args.board:
+            if args.board in boards:
+                targets.append((slug, args.board))
+            elif not args.all:
+                raise SystemExit(f"Project {slug!r} does not declare support for board {args.board!r}")
+        else:
+            for board_id in sorted(boards):
+                targets.append((slug, board_id))
+
+    if not targets:
+        raise SystemExit("No matching (project, board) targets selected to build")
+    return sorted(targets, key=lambda pair: (pair[1], pair[0]))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--project", help="Single project slug to build")
     selection.add_argument("--projects", nargs="+", help="List of project slugs to build")
-    selection.add_argument("--all", action="store_true", help="Build every project")
-    parser.add_argument("--board", default="lilygo/t-embed", help="Target board ID")
+    selection.add_argument("--targets", nargs="+", help="Explicit <slug>:<board_id> build targets")
+    selection.add_argument("--all", action="store_true", help="Build every project (optionally filtered by --board)")
+    parser.add_argument("--board", help="Optional board ID filter (defaults to all boards declared by each project)")
     parser.add_argument("--version", default="0.0.0-dev", help="Release version string")
     parser.add_argument("--revision", help="40-char git commit SHA (defaults to GITHUB_SHA or git HEAD)")
     parser.add_argument(
@@ -282,29 +333,24 @@ def main() -> None:
 
     sdk_tag = read_sdk_tag()
     revision = resolve_revision(args.revision)
-    if args.all:
-        slugs = list_all_projects()
-    elif args.project:
-        slugs = [args.project]
-    else:
-        slugs = args.projects
+    targets = resolve_targets(args)
 
     if args.sccache:
         os.environ["CMAKE_C_COMPILER_LAUNCHER"] = "sccache"
         os.environ["CMAKE_CXX_COMPILER_LAUNCHER"] = "sccache"
 
-    with TemporaryDirectory(prefix="esphub-t-embed-") as temp_root:
+    with TemporaryDirectory(prefix="esphub-lilygo-t-embed-") as temp_root:
         root = Path(temp_root)
         if args.sccache:
             os.environ["SCCACHE_BASEDIRS"] = str(root)
         work = root / "work"
-        for slug in slugs:
-            print(f"::group::build {slug} ({args.board})", flush=True)
+        for slug, board_id in targets:
+            print(f"::group::build {slug} ({board_id})", flush=True)
             work.mkdir()
             try:
                 build_project(
                     slug=slug,
-                    board_id=args.board,
+                    board_id=board_id,
                     version=args.version,
                     revision=revision,
                     app_size_bytes=args.app_size_bytes,

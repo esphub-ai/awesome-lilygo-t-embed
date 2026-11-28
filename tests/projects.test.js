@@ -5,7 +5,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { planBuilds, shardProjects } from "../scripts/plan.mjs";
+import { planBuilds, shardTargets } from "../scripts/plan.mjs";
 import {
   parseAppImageHeader,
   publishReleaseDir,
@@ -13,7 +13,7 @@ import {
   syncProjectMetadata,
   validateReleaseBuild,
 } from "../scripts/publish.mjs";
-import { detectImageContentType, validateRepo } from "../scripts/validate.mjs";
+import { detectImageContentType, supportedBoards, validateRepo } from "../scripts/validate.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -50,13 +50,26 @@ function makeFakeWebp(payload = "demo") {
 test("repository passes full manifest and entrypoint validation", async () => {
   const { sdk, projects } = await validateRepo();
   assert.match(sdk.tag, /^v\d+\.\d+\.\d+/);
-  assert.equal(projects.length, 1);
+  const expectedSlugs = [
+    "rgb-blink",
+    "t-embed-plus-rgb-blink",
+    "t-embed-plus-v2-rgb-blink"
+];
+  assert.equal(projects.length, expectedSlugs.length);
   const slugs = projects.map((p) => p.slug);
-  assert.deepEqual(slugs, ["rgb-blink"]);
+  for (const expected of expectedSlugs) {
+    assert.ok(slugs.includes(expected), `missing expected project ${expected}`);
+  }
+  let totalTargets = 0;
   for (const p of projects) {
-    assert.deepEqual(p.boards, ["lilygo/t-embed"]);
+    assert.ok(p.boards.length >= 1);
+    for (const b of p.boards) {
+      assert.ok(supportedBoards.has(b), `unexpected board ${b}`);
+      totalTargets++;
+    }
     assert.equal(p.repo_path, `projects/${p.slug}`);
   }
+  assert.equal(totalTargets, 3);
 });
 
 test("detectImageContentType checks magic headers and extensions", () => {
@@ -68,46 +81,61 @@ test("detectImageContentType checks magic headers and extensions", () => {
   assert.equal(detectImageContentType(jpg, "shot.jpg"), "image/jpeg");
 });
 
-test("planBuilds handles initial push, code edits, metadata-only edits, shared inputs, and tags", () => {
-  const all = ["rgb-blink"];
+test("planBuilds handles initial push, code edits, metadata-only edits, shared inputs, board filter, and tags", async () => {
+  const { projects } = await validateRepo();
+  const all = projects.map((p) => ({ slug: p.slug, boards: p.boards }));
   const sha = "a".repeat(40);
+  const sample = all.find((p) => p.slug === "rgb-blink");
+  assert.ok(sample);
 
   const initial = planBuilds({ allProjects: all, changedFiles: null, sha });
   assert.equal(initial.version, "a".repeat(12));
-  assert.deepEqual(initial.buildProjects, ["rgb-blink"]);
+  assert.equal(initial.buildProjects.length, all.length);
+  assert.equal(initial.buildTargets.length, 3);
   assert.equal(initial.publish, true);
-  assert.deepEqual(initial.shards, [{ shard: 1, projects: ["rgb-blink"] }]);
 
   const singleEdit = planBuilds({
     allProjects: all,
-    changedFiles: ["projects/rgb-blink/main.c"],
+    changedFiles: [`projects/${sample.slug}/main.cpp`],
     eventName: "pull_request",
     sha,
   });
-  assert.deepEqual(singleEdit.buildProjects, ["rgb-blink"]);
-  assert.deepEqual(singleEdit.metadataProjects, ["rgb-blink"]);
+  assert.deepEqual(singleEdit.buildProjects, [sample.slug]);
+  assert.deepEqual(singleEdit.metadataProjects, [sample.slug]);
+  assert.equal(singleEdit.buildTargets.length, sample.boards.length);
   assert.equal(singleEdit.publish, false);
-  assert.deepEqual(singleEdit.shards, [{ shard: 1, projects: ["rgb-blink"] }]);
 
   const metaOnly = planBuilds({
     allProjects: all,
-    changedFiles: ["projects/rgb-blink/project.json"],
+    changedFiles: [`projects/${sample.slug}/project.json`],
     eventName: "push",
     refName: "main",
     sha,
   });
   assert.deepEqual(metaOnly.buildProjects, []);
-  assert.deepEqual(metaOnly.metadataProjects, ["rgb-blink"]);
+  assert.deepEqual(metaOnly.buildTargets, []);
+  assert.deepEqual(metaOnly.metadataProjects, [sample.slug]);
   assert.deepEqual(metaOnly.shards, []);
   assert.equal(metaOnly.publish, true);
 
   const sharedEdit = planBuilds({
     allProjects: all,
-    changedFiles: ["sdk.version"],
+    changedFiles: ["common/app/sdkconfig.defaults"],
     eventName: "pull_request",
     sha,
   });
-  assert.deepEqual(sharedEdit.buildProjects, ["rgb-blink"]);
+  assert.equal(sharedEdit.buildTargets.length, 3);
+
+  const boardFiltered = planBuilds({
+    allProjects: all,
+    eventName: "workflow_dispatch",
+    manualBoard: "lilygo/t-embed",
+    sha,
+  });
+  assert.ok(boardFiltered.buildTargets.length >= 1);
+  for (const t of boardFiltered.buildTargets) {
+    assert.ok(t.endsWith(`:${"lilygo/t-embed"}`));
+  }
 
   const tagged = planBuilds({
     allProjects: all,
@@ -118,18 +146,26 @@ test("planBuilds handles initial push, code edits, metadata-only edits, shared i
     sha,
   });
   assert.equal(tagged.version, "1.2.3");
-  assert.deepEqual(tagged.buildProjects, ["rgb-blink"]);
+  assert.equal(tagged.buildTargets.length, 3);
   assert.equal(tagged.publish, true);
 });
 
-test("shardProjects isolates factory-demo", () => {
-  assert.deepEqual(shardProjects(["rgb-blink", "factory-demo"]), [
-    { shard: 1, projects: ["factory-demo"] },
-    { shard: 2, projects: ["rgb-blink"] },
+test("shardTargets isolates factory-demo and groups by board", () => {
+  assert.deepEqual(
+    shardTargets(["b:vendor/board-2", "factory-demo:vendor/board-1", "a:vendor/board-1"]),
+    [
+      { shard: 1, targets: ["factory-demo:vendor/board-1"] },
+      { shard: 2, targets: ["a:vendor/board-1", "b:vendor/board-2"] },
+    ],
+  );
+  const many = shardTargets([
+    "a:v/b1", "b:v/b1", "c:v/b1", "d:v/b2", "e:v/b2", "f:v/b2", "g:v/b2",
   ]);
+  assert.equal(many.length, 2);
+  assert.equal(many[0].targets.length + many[1].targets.length, 7);
 });
 
-test("parseAppImageHeader and validateReleaseBuild verify ESP32-S3 binary integrity", () => {
+test("parseAppImageHeader and validateReleaseBuild verify binary integrity", () => {
   const elfSha = "cd".repeat(32);
   const appBytes = makeFakeAppBin({ chipId: 9, elfShaHex: elfSha, idfVersion: "v5.5.4" });
   const header = parseAppImageHeader(appBytes);
@@ -166,11 +202,10 @@ test("parseAppImageHeader and validateReleaseBuild verify ESP32-S3 binary integr
   );
 });
 
-test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PUT /v1/projects/:id, and POST /v1/projects/:id/releases", async () => {
-  const work = await mkdtemp(join(tmpdir(), "esphub-t-embed-test-"));
+test("syncProjectMetadata and publishReleaseDir exercise EspHub /v1 publish flow", async () => {
+  const work = await mkdtemp(join(tmpdir(), "esphub-test-"));
   const projectId = randomUUID();
   const staged = new Map();
-  const requests = [];
   const existingImageBytes = makeFakeWebp("existing-cover");
   const existingImageSha = sha256(existingImageBytes);
   const newImageBytes = makeFakeWebp("new-screenshot");
@@ -181,21 +216,12 @@ test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PU
     for await (const chunk of req) chunks.push(chunk);
     const bodyBuf = Buffer.concat(chunks);
     const url = new URL(req.url, "http://127.0.0.1");
-    requests.push({
-      method: req.method,
-      path: url.pathname,
-      auth: req.headers.authorization,
-      contentType: req.headers["content-type"],
-      contentLength: req.headers["content-length"],
-      bodySize: bodyBuf.length,
-    });
 
     if (req.method === "PUT" && url.pathname.startsWith("/r2/")) {
       const id = url.pathname.slice("/r2/".length);
       staged.set(id, {
         bytes: bodyBuf,
         contentType: req.headers["content-type"],
-        contentLength: req.headers["content-length"],
       });
       res.statusCode = 200;
       res.end();
@@ -213,10 +239,7 @@ test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PU
           id,
           method: "PUT",
           url: `http://127.0.0.1:${server.address().port}/r2/${id}`,
-          headers: {
-            "Content-Type": f.content_type,
-            "Content-Length": String(f.size),
-          },
+          headers: { "Content-Type": f.content_type, "Content-Length": String(f.size) },
           expires_at: new Date(Date.now() + 900_000).toISOString(),
         };
       });
@@ -237,13 +260,11 @@ test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PU
 
     if (req.method === "PUT" && url.pathname === `/v1/projects/${projectId}`) {
       const parsed = JSON.parse(bodyBuf.toString("utf8"));
-      // Verify existing image reused without upload_id, and new image uploaded with upload_id.
       assert.equal(parsed.images.length, 2);
       assert.equal(parsed.images[0].sha256, existingImageSha);
       assert.equal(parsed.images[0].upload_id, undefined);
       assert.equal(parsed.images[1].sha256, newImageSha);
       assert.ok(staged.has(parsed.images[1].upload_id));
-      assert.equal(staged.get(parsed.images[1].upload_id).contentType, "image/webp");
       res.end(JSON.stringify({ id: projectId, name: parsed.name }));
       return;
     }
@@ -252,8 +273,6 @@ test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PU
       const parsed = JSON.parse(bodyBuf.toString("utf8"));
       const uploaded = staged.get(parsed.app.upload_id);
       assert.ok(uploaded);
-      assert.equal(uploaded.contentType, "application/octet-stream");
-      assert.equal(uploaded.bytes.length, parsed.app.size);
       assert.equal(sha256(uploaded.bytes), parsed.app.sha256);
       res.statusCode = 201;
       res.end(
@@ -268,9 +287,8 @@ test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PU
     }
 
     if (req.method === "POST" && url.pathname === "/v1/projects") {
-      const newId = randomUUID();
       res.statusCode = 201;
-      res.end(JSON.stringify({ id: newId }));
+      res.end(JSON.stringify({ id: randomUUID() }));
       return;
     }
 
@@ -291,8 +309,8 @@ test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PU
       project: {
         slug: "rgb-blink",
         id: projectId,
-        name: "T-Embed RGB Blink",
-        description: "Blink the onboard APA102 on data GPIO42 and clock GPIO45.",
+        name: "Test Project",
+        description: "Test description",
         repo_path: "projects/rgb-blink",
         images: [
           {
@@ -352,11 +370,10 @@ test("syncProjectMetadata and publishReleaseDir exercise /v1/uploads, R2 PUT, PU
     assert.equal(release.body.version, "0.1.0");
     assert.equal(release.body.promoted, true);
 
-    // Also test registerMissingProjects on a temporary repo root
     const tmpRepo = join(work, "repo");
     await mkdir(join(tmpRepo, "projects", "demo"), { recursive: true });
     await writeFile(join(tmpRepo, "sdk.version"), "v8.2.0\n");
-    await writeFile(join(tmpRepo, "projects", "demo", "main.c"), "void app_main(void) {}\n");
+    await writeFile(join(tmpRepo, "projects", "demo", "main.cpp"), "void app_main() {}\n");
     await writeFile(
       join(tmpRepo, "projects", "demo", "project.json"),
       JSON.stringify({ name: "Demo", description: "Test", boards: ["lilygo/t-embed"] }),

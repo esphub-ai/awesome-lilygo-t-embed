@@ -10,6 +10,10 @@ on:
         description: Single project slug to build and publish (leave blank for all projects)
         type: string
         required: false
+      board:
+        description: Optional board ID filter (e.g. m5stack/cardputer; leave blank for all boards)
+        type: string
+        required: false
       version:
         description: Release version override (semver or 7-40 char lowercase hex SHA; defaults to 12-char commit SHA)
         type: string
@@ -44,6 +48,7 @@ jobs:
       sdk_tag: ${{ steps.plan.outputs.sdk_tag }}
       version: ${{ steps.plan.outputs.version }}
       projects: ${{ steps.plan.outputs.projects }}
+      targets: ${{ steps.plan.outputs.targets }}
       metadata_projects: ${{ steps.plan.outputs.metadata_projects }}
       shards: ${{ steps.plan.outputs.shards }}
       publish: ${{ steps.plan.outputs.publish }}
@@ -64,6 +69,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           INPUT_PROJECT: ${{ inputs.project }}
+          INPUT_BOARD: ${{ inputs.board }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PUBLISH: ${{ inputs.publish }}
           INPUT_PROMOTE: ${{ inputs.promote }}
@@ -95,16 +101,16 @@ jobs:
           echo "c9f6c5a3ae84d9da0956b28c357a365827bda33f3383647fc0b67484c74a5ea9  $RUNNER_TEMP/$asset.tar.gz" | sha256sum -c
           tar xOzf "$RUNNER_TEMP/$asset.tar.gz" "$asset/sccache" > "$RUNNER_TEMP/sccache"
           chmod +x "$RUNNER_TEMP/sccache"
-      - name: Compile LILYGO T-Embed projects
+      - name: Compile LILYGO T-Embed series projects
         env:
-          PROJECTS_JSON: ${{ toJSON(matrix.shard.projects) }}
+          TARGETS_JSON: ${{ toJSON(matrix.shard.targets) }}
           VERSION: ${{ needs.plan.outputs.version }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/lilygo-t-embed-sccache" dist
           trap 'sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/lilygo-t-embed-sccache" dist' EXIT
-          mapfile -t slugs < <(jq -r '.[]' <<< "$PROJECTS_JSON")
+          mapfile -t targets < <(jq -r '.[]' <<< "$TARGETS_JSON")
           docker run --rm -w /work \
             -v "$PWD:/work:ro" \
             -v "$PWD/dist:/out" \
@@ -117,9 +123,9 @@ jobs:
             espressif/idf:v5.5.4 bash -c '
               set -eo pipefail
               source "$IDF_PATH/export.sh" >/dev/null
-              python3 scripts/build.py --board lilygo/t-embed --projects "$@" --version "$VERSION" --revision "$GITHUB_SHA" --out /out --sccache
+              python3 scripts/build.py --targets "$@" --version "$VERSION" --revision "$GITHUB_SHA" --out /out --sccache
               sccache --stop-server || true
-            ' build "${slugs[@]}"
+            ' build "${targets[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: projects-shard-${{ matrix.shard.shard }}

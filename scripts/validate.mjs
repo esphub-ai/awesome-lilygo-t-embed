@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 export const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const defaultRepoUrl = "https://github.com/esphub-ai/awesome-lilygo-t-embed";
-export const supportedBoards = new Set(["lilygo/t-embed"]);
+export const supportedBoards = new Set(["lilygo/t-embed", "lilygo/t-embed-plus", "lilygo/t-embed-plus-v2"]);
 
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const uuidPattern =
