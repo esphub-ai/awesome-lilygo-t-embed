@@ -6,6 +6,7 @@
 void app_main(void)
 {
     ESP_ERROR_CHECK(eh_agent_start());
+    ESP_ERROR_CHECK(eh_manage_wifi());
     example_output(GPIO_NUM_46, 1);
     example_apa102_blink(42, 45, 7);
 }
