@@ -1,0 +1,29 @@
+{
+  "id": "c970c252-7609-427c-b430-fb2d8176f6e1",
+  "name": "T-Embed LVGL Knob Demo",
+  "description": "LILYGO’s native T-Embed example with an LVGL display, rotary encoder counter, and APA102 LED ring.",
+  "boards": [
+    "lilygo/t-embed"
+  ],
+  "upstream": "https://github.com/Xinyuan-LilyGO/T-Embed/tree/17867865b2d157a3a40ebe88e6ad3f0ba113aafd/examples/esp-idf-v5.0",
+  "tags": [
+    "lvgl",
+    "display",
+    "demo"
+  ],
+  "author_id": "lilygo",
+  "images": [
+    {
+      "file": "images/clockwise.png",
+      "is_cover": true
+    },
+    {
+      "file": "images/startup.png",
+      "is_cover": false
+    },
+    {
+      "file": "images/counterclockwise.png",
+      "is_cover": false
+    }
+  ]
+}
