@@ -1,0 +1,3 @@
+dependencies:
+  tembed_demo:
+    path: "${EH_PROJECT_DIR}/tembed_demo"
