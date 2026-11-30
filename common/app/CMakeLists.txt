@@ -21,9 +21,6 @@ if(NOT "${_eh_agent_dir_name}" STREQUAL "eh_agent")
 endif()
 
 set(EXTRA_COMPONENT_DIRS "${EH_AGENT_DIR}")
-if(EXISTS "${EH_PROJECT_DIR}/upstream.cmake")
-    include("${EH_PROJECT_DIR}/upstream.cmake")
-endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(${EH_APP_NAME})
 
@@ -35,13 +32,4 @@ if(EH_M5_BOARD_ID)
     idf_component_get_property(gfx m5stack__m5gfx COMPONENT_LIB)
     idf_component_get_property(psram esp_psram COMPONENT_LIB)
     target_link_libraries(${gfx} PRIVATE ${psram})
-endif()
-
-if(DEFINED tembed_example)
-    idf_component_get_property(main_lib main COMPONENT_LIB)
-    idf_component_get_property(board_lib tembed COMPONENT_LIB)
-    target_link_libraries(${main_lib} PRIVATE ${board_lib})
-    target_sources(${main_lib} PRIVATE
-        "${tembed_example}/main/tembed_main.c"
-        "${tembed_example}/main/tembed_lvgl.c")
 endif()
