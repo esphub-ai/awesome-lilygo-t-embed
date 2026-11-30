@@ -14,8 +14,6 @@ EspHub projects and firmware examples for the **LILYGO T-Embed** series (`lilygo
 
 | Slug | Name | Boards | EspHub Project ID |
 |---|---|---|---|
-| `rgb-blink` | T-Embed RGB Blink | `lilygo/t-embed` | `26441953-c9cb-458c-9d2a-31cc98806585` |
-| `t-embed-plus-rgb-blink` | T-Embed-Plus RGB Blink | `lilygo/t-embed-plus` | `0178a05a-be69-482e-b9e7-cd6c95fbe914` |
 | `t-embed-plus-v2-rgb-blink` | T-Embed-Plus V2 RGB Blink | `lilygo/t-embed-plus-v2` | `dd70f0b9-3d97-46d9-a2e1-94e7a886c892` |
 
 ## Local Validation & Build
