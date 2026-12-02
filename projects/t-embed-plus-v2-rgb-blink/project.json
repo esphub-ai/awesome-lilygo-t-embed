@@ -1,7 +1,7 @@
 {
   "id": "dd70f0b9-3d97-46d9-a2e1-94e7a886c892",
   "name": "T-Embed-Plus V2 RGB Blink",
-  "description": "Enable the V2 low-power peripheral rail and blink its eight addressable RGB LEDs.",
+  "description": "EspHub adaptation for LILYGO T-Embed-Plus V2 based on Xinyuan-LilyGO/LilyGoLib (commit 9ebd8096). Enable the V2 low-power peripheral rail and blink its eight addressable RGB LEDs.",
   "boards": [
     "lilygo/t-embed-plus-v2"
   ],

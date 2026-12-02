@@ -1,7 +1,7 @@
 {
   "id": "c970c252-7609-427c-b430-fb2d8176f6e1",
   "name": "T-Embed LVGL Knob Demo",
-  "description": "LILYGO’s native T-Embed example with an LVGL display, rotary encoder counter, and APA102 LED ring.",
+  "description": "EspHub port of Xinyuan-LilyGO/T-Embed (commit 17867865) for LILYGO T-Embed. LILYGO’s native T-Embed example with an LVGL display, rotary encoder counter, and APA102 LED ring.",
   "boards": [
     "lilygo/t-embed"
   ],
