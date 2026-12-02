@@ -15,7 +15,6 @@ EspHub projects and firmware examples for the **LILYGO T-Embed** series (`lilygo
 | Slug | Name | Boards | EspHub Project ID |
 |---|---|---|---|
 | [lvgl-knob-demo](projects/lvgl-knob-demo) | T-Embed LVGL Knob Demo | `lilygo/t-embed` | `c970c252-7609-427c-b430-fb2d8176f6e1` |
-| `t-embed-plus-v2-rgb-blink` | T-Embed-Plus V2 RGB Blink | `lilygo/t-embed-plus-v2` | `dd70f0b9-3d97-46d9-a2e1-94e7a886c892` |
 
 ## Local Validation & Build
 
