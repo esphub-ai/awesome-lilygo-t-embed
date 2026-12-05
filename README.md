@@ -2,6 +2,15 @@
 
 EspHub projects and firmware examples for the **LILYGO T-Embed** series (`lilygo/t-embed`, `lilygo/t-embed-plus`, `lilygo/t-embed-plus-v2`).
 
+## On EspHub
+
+[EspHub](https://esphub.ai) gives coding agents such as Claude Code, Codex, and Cursor MCP tools to build, wirelessly OTA-flash, roll back, and remotely access ESP32 boards. The projects in this repository are published to the EspHub catalog and can be installed over the air.
+
+- **Board pages:** [LILYGO T-Embed](https://esphub.ai/boards/lilygo/t-embed) · [LILYGO T-Embed-Plus](https://esphub.ai/boards/lilygo/t-embed-plus) · [LILYGO T-Embed-Plus V2](https://esphub.ai/boards/lilygo/t-embed-plus-v2)
+- **Project pages:** [T-Embed LVGL Knob Demo](https://esphub.ai/projects/t-embed-lvgl-knob-demo)
+- **Compare:** [ESP32-S3 boards with display](https://esphub.ai/boards/best/esp32-s3-display) · [ESP32 boards for voice & AI assistants](https://esphub.ai/boards/best/esp32-voice-ai) · [Battery-powered ESP32 boards](https://esphub.ai/boards/best/esp32-battery) · [Wi-Fi 6 / Thread / Zigbee boards](https://esphub.ai/boards/best/esp32-wifi6-thread)
+- **Browse:** [All LILYGO boards](https://esphub.ai/boards/lilygo) · [All ESP32 boards](https://esphub.ai/boards) · [All projects](https://esphub.ai/projects)
+
 ## Supported Boards
 
 | Board ID | Model | SoC | Flash | PSRAM |
